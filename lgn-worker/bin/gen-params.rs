@@ -150,22 +150,56 @@ async fn main() {
     println!("serializing parameters to `{}`", args.params_root_dir);
 
     let query_params = if args.only_groth16 {
-        load_query_params_from_disk(&param_storage_settings)
+        let query_params = load_query_params_from_disk(&param_storage_settings);
+        report_peak_memory("load query params");
+        query_params
     } else {
         // TRICKY: The parameters have large size, we suppose to generate and drop it in a local
         // scope to avoid stack overflow, and also need to avoid passing into an async function.
         let preprocessing_params = build_preprocessing_params();
+        report_peak_memory("build preprocessing params");
         let query_params = build_query_parameters(&preprocessing_params);
+        report_peak_memory("build query params");
 
         let _ = store_preprocessing_params(&param_storage_settings, &preprocessing_params);
+        report_peak_memory("store preprocessing params");
         let _ = store_query_params(&param_storage_settings, &query_params);
+        report_peak_memory("store query params");
 
         query_params
     };
     // Generated once for both modes, after the preprocessing parameters are dropped.
     generate_groth16_assets(&param_storage_settings, &query_params, &args.groth16_curve);
+    report_peak_memory("groth16 assets");
 
     write_hashes(&param_storage_settings);
+    report_peak_memory("write hashes");
+}
+
+/// Print the process' peak resident memory since the previous call (Linux `VmHWM`, which
+/// includes the Go heap of the Groth16 step), then reset the peak so that each phase is
+/// measured separately. Best effort: does nothing where `/proc` is unavailable.
+fn report_peak_memory(phase: &str) {
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return;
+    };
+    let kib = |name: &str| {
+        status
+            .lines()
+            .find(|line| line.starts_with(name))
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse::<u64>().ok())
+    };
+    if let (Some(peak), Some(current)) = (kib("VmHWM:"), kib("VmRSS:")) {
+        let gib = |kib: u64| kib as f64 / (1024.0 * 1024.0);
+        println!(
+            "[memory] {phase}: peak {:.1} GiB, current {:.1} GiB",
+            gib(peak),
+            gib(current)
+        );
+    }
+    // Writing 5 to clear_refs resets VmHWM to the current RSS.
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
 }
 
 /// Build preprocessing parameters
