@@ -2,7 +2,8 @@
 #![allow(incomplete_features)]
 
 use std::fs::File;
-use std::io::Read;
+use std::io::BufReader;
+use std::io::BufWriter;
 use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
@@ -149,6 +150,8 @@ async fn main() {
 
     println!("serializing parameters to `{}`", args.params_root_dir);
 
+    // Each set of parameters is dropped as soon as what comes next no longer needs it, so the
+    // peak memory is that of the largest step rather than the sum of the steps.
     let query_params = if args.only_groth16 {
         let query_params = load_query_params_from_disk(&param_storage_settings);
         report_peak_memory("load query params");
@@ -156,20 +159,23 @@ async fn main() {
     } else {
         // TRICKY: The parameters have large size, we suppose to generate and drop it in a local
         // scope to avoid stack overflow, and also need to avoid passing into an async function.
-        let preprocessing_params = build_preprocessing_params();
-        report_peak_memory("build preprocessing params");
-        let query_params = build_query_parameters(&preprocessing_params);
+        let preprocessing_params_info = {
+            let preprocessing_params = build_preprocessing_params();
+            report_peak_memory("build preprocessing params");
+            let _ = store_preprocessing_params(&param_storage_settings, &preprocessing_params);
+            report_peak_memory("store preprocessing params");
+            // The query parameters only need this summary of the preprocessing parameters.
+            preprocessing_params.get_params_info().unwrap()
+        };
+        let query_params = build_query_parameters(&preprocessing_params_info);
         report_peak_memory("build query params");
-
-        let _ = store_preprocessing_params(&param_storage_settings, &preprocessing_params);
-        report_peak_memory("store preprocessing params");
         let _ = store_query_params(&param_storage_settings, &query_params);
         report_peak_memory("store query params");
 
         query_params
     };
-    // Generated once for both modes, after the preprocessing parameters are dropped.
-    generate_groth16_assets(&param_storage_settings, &query_params, &args.groth16_curve);
+    // Takes ownership of the query parameters, to drop them once their final circuit is copied.
+    generate_groth16_assets(&param_storage_settings, query_params, &args.groth16_curve);
     report_peak_memory("groth16 assets");
 
     write_hashes(&param_storage_settings);
@@ -218,33 +224,32 @@ fn store_preprocessing_params<const MAX_NUM_COLUMNS: usize>(
     param_settings: &ParamGenerationSettings,
     preprocessing_params: &PublicParameters<MAX_NUM_COLUMNS>,
 ) -> PathBuf {
-    let _now = Instant::now();
-
-    // Serialize the preprocessing parameters.
-    let data = bincode::serialize(&preprocessing_params).unwrap();
-
-    // Store on disk
     let file_path = Path::new(param_settings.params_dir().as_str()).join(PP_BIN_KEY);
-
-    // Try to create the parent dir if not exists.
-    if let Some(parent_dir) = file_path.parent() {
-        std::fs::create_dir_all(parent_dir).expect("Parent dirs should be created");
-    }
-
-    let mut buffer = File::create(file_path.clone()).unwrap();
-    buffer.write_all(&data).unwrap();
-
+    serialize_to_file(&file_path, preprocessing_params);
     file_path
 }
 
-/// Build query parameters from preprocessing parameters
-fn build_query_parameters<const MAX_NUM_COLUMNS: usize>(
-    indexing_params: &PublicParameters<MAX_NUM_COLUMNS>
-) -> QueryParams {
+/// Serialize `value` straight into `file_path` (creating its parent dirs), without building
+/// the multi-GB serialized form in memory first.
+fn serialize_to_file<T: serde::Serialize + ?Sized>(
+    file_path: &Path,
+    value: &T,
+) {
+    if let Some(parent_dir) = file_path.parent() {
+        std::fs::create_dir_all(parent_dir).expect("Parent dirs should be created");
+    }
+    let mut writer = BufWriter::new(File::create(file_path).unwrap());
+    bincode::serialize_into(&mut writer, value)
+        .unwrap_or_else(|err| panic!("Failed to serialize to {}: {err}", file_path.display()));
+    writer.flush().unwrap();
+}
+
+/// Build query parameters from the preprocessing parameters' info
+/// (`PublicParameters::get_params_info`)
+fn build_query_parameters(preprocessing_params_info: &[u8]) -> QueryParams {
     let now = Instant::now();
     print!("Generating the querying  parameters...");
-    let params =
-        QueryParameters::build_params(&indexing_params.get_params_info().unwrap()).unwrap();
+    let params = QueryParameters::build_params(preprocessing_params_info).unwrap();
     println!("done in {:?}s", now.elapsed().as_secs());
     params
 }
@@ -254,47 +259,34 @@ fn store_query_params(
     param_settings: &ParamGenerationSettings,
     query_params: &QueryParams,
 ) -> PathBuf {
-    let _now = Instant::now();
-
-    // Serialize the preprocessing parameters.
-    let data = bincode::serialize(query_params).unwrap();
-
-    // Store on disk
     let file_path = Path::new(param_settings.params_dir().as_str()).join(QP_BIN_KEY);
-
-    // Try to create the parent dir if not exists.
-    if let Some(parent_dir) = file_path.parent() {
-        std::fs::create_dir_all(parent_dir).expect("Parent dirs should be created");
-    }
-
-    let mut buffer = File::create(file_path.clone()).unwrap();
-    buffer.write_all(&data).unwrap();
-
+    serialize_to_file(&file_path, query_params);
     file_path
 }
 
-/// Load query parameters from disk
+/// Load query parameters from disk, deserializing while reading (the serialized form is
+/// never held in memory as a whole).
 fn load_query_params_from_disk(param_settings: &ParamGenerationSettings) -> QueryParams {
     let now = Instant::now();
     print!("Loading querying parameters from disk...");
 
     let file_path = Path::new(param_settings.params_dir().as_str()).join(QP_BIN_KEY);
-    let mut file = File::open(file_path).unwrap_or_else(|_| panic!("Failed to open {QP_BIN_KEY}"));
-    let mut buffer = Vec::new();
-    file.read_to_end(&mut buffer).expect("Failed to read file");
-
-    let query_params: QueryParams =
-        bincode::deserialize(&buffer).expect("Failed to deserialize query parameters");
+    let file = File::open(file_path).unwrap_or_else(|_| panic!("Failed to open {QP_BIN_KEY}"));
+    let query_params: QueryParams = bincode::deserialize_from(BufReader::new(file))
+        .expect("Failed to deserialize query parameters");
 
     println!("done in {:?}s", now.elapsed().as_secs());
 
     query_params
 }
 
-/// Generate Groth16 asset files and save to disk
+/// Generate Groth16 asset files and save to disk.
+///
+/// Takes ownership of the query parameters: only their final circuit is needed, so they are
+/// dropped before the (memory-hungry) Groth16 setup.
 fn generate_groth16_assets(
     param_settings: &ParamGenerationSettings,
-    query_params: &QueryParams,
+    query_params: QueryParams,
     curve: &str,
 ) {
     let now = Instant::now();
@@ -302,9 +294,9 @@ fn generate_groth16_assets(
     print!("Generating {curve} Groth16 assets...");
 
     // Get the final circuit data of the query parameters.
-    let circuit_data = query_params.final_proof_circuit_data();
-    let circuit_data = clone_circuit_data(circuit_data)
+    let circuit_data = clone_circuit_data(query_params.final_proof_circuit_data())
         .unwrap_or_else(|err| panic!("Failed to clone the circuit data: {err}"));
+    drop(query_params);
 
     // Compile and generate the Groth16 asset files.
     let params_dir = param_settings.params_dir();
