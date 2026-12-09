@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::fs::read;
 
 use anyhow::Context;
 use anyhow::Result;
@@ -28,15 +27,20 @@ impl Groth16EuclidProver {
         let r1cs_bytes_path = params::download_and_checksum(url, dir, r1cs_file, checksums).await?;
         let pk_bytes_path = params::download_and_checksum(url, dir, pk_file, checksums).await?;
 
-        let r1cs = read(&r1cs_bytes_path)
-            .with_context(|| format!("while reading {}", r1cs_bytes_path.display()))?;
-        let pk = read(&pk_bytes_path)
-            .with_context(|| format!("while reading {}", pk_bytes_path.display()))?;
-        let circuit = read(&circuit_bytes_path)
-            .with_context(|| format!("while reading {}", circuit_bytes_path.display()))?;
-
+        // Load the prover straight from the downloaded files: the Go prover streams the
+        // R1CS and proving key from disk, so they are held in memory only once, parsed.
+        // (`from_bytes` would also hold the raw bytes and their Base64 copies.)
         debug!("Creating Groth16 prover");
-        let inner = Groth16Prover::from_bytes(r1cs, pk, circuit)?;
+        let inner =
+            Groth16Prover::from_files(&r1cs_bytes_path, &pk_bytes_path, &circuit_bytes_path)
+                .with_context(|| {
+                    format!(
+                        "while loading the Groth16 prover from {}, {} and {}",
+                        r1cs_bytes_path.display(),
+                        pk_bytes_path.display(),
+                        circuit_bytes_path.display()
+                    )
+                })?;
 
         debug!("Groth16 prover created");
         Ok(Self { inner })
