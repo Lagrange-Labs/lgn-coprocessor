@@ -9,8 +9,10 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use clap::Parser;
-use groth16_framework::compile_and_generate_assets;
+use groth16_framework::compile_and_generate_assets_for;
 use groth16_framework::utils::clone_circuit_data;
+use groth16_framework::Bls12381;
+use groth16_framework::Bn254;
 use lgn_messages::types::v1::query::NUM_CHUNKS;
 use lgn_messages::types::v1::query::NUM_ROWS;
 use lgn_provers::params::PARAMS_CHECKSUM_FILENAME;
@@ -27,6 +29,8 @@ use mp2_v1::api::PublicParameters;
 use verifiable_db::api::QueryParameters;
 
 const GROTH16_ASSETS_PREFIX: &str = "groth16_assets";
+/// Where BLS12-381 Groth16 assets are stored, next to the BN254 ones.
+const GROTH16_BLS12_381_ASSETS_PREFIX: &str = "groth16_assets_bls12_381";
 const PP_BIN_KEY: &str = "preprocessing_params.bin";
 const QP_BIN_KEY: &str = "query_params.bin";
 
@@ -83,6 +87,12 @@ struct Args {
 
     #[arg(short, long, value_parser = ["major", "hash"])]
     mode: String,
+
+    /// Curve of the Groth16 assets: `bn254` (stored in groth16_assets/) or `bls12_381`
+    /// (stored in groth16_assets_bls12_381/). Workers select it with
+    /// `public_params.groth16_assets.curve`.
+    #[arg(long, value_parser = ["bn254", "bls12_381"], default_value = "bn254")]
+    groth16_curve: String,
 }
 
 /// Given a config, walk its PPs direct and write the list of the relative path
@@ -146,14 +156,14 @@ async fn main() {
         // scope to avoid stack overflow, and also need to avoid passing into an async function.
         let preprocessing_params = build_preprocessing_params();
         let query_params = build_query_parameters(&preprocessing_params);
-        generate_groth16_assets(&param_storage_settings, &query_params);
+        generate_groth16_assets(&param_storage_settings, &query_params, &args.groth16_curve);
 
         let _ = store_preprocessing_params(&param_storage_settings, &preprocessing_params);
         let _ = store_query_params(&param_storage_settings, &query_params);
 
         query_params
     };
-    generate_groth16_assets(&param_storage_settings, &query_params);
+    generate_groth16_assets(&param_storage_settings, &query_params, &args.groth16_curve);
 
     write_hashes(&param_storage_settings);
 }
@@ -251,10 +261,11 @@ fn load_query_params_from_disk(param_settings: &ParamGenerationSettings) -> Quer
 fn generate_groth16_assets(
     param_settings: &ParamGenerationSettings,
     query_params: &QueryParams,
+    curve: &str,
 ) {
     let now = Instant::now();
 
-    print!("Generating Groth16 assets...");
+    print!("Generating {curve} Groth16 assets...");
 
     // Get the final circuit data of the query parameters.
     let circuit_data = query_params.final_proof_circuit_data();
@@ -262,8 +273,19 @@ fn generate_groth16_assets(
         .unwrap_or_else(|err| panic!("Failed to clone the circuit data: {err}"));
 
     // Compile and generate the Groth16 asset files.
-    let assets_dir = format!("{}/{GROTH16_ASSETS_PREFIX}", param_settings.params_dir());
-    compile_and_generate_assets(circuit_data, &assets_dir).unwrap();
+    let params_dir = param_settings.params_dir();
+    match curve {
+        "bn254" => {
+            let assets_dir = format!("{params_dir}/{GROTH16_ASSETS_PREFIX}");
+            compile_and_generate_assets_for::<Bn254>(circuit_data, &assets_dir)
+        },
+        "bls12_381" => {
+            let assets_dir = format!("{params_dir}/{GROTH16_BLS12_381_ASSETS_PREFIX}");
+            compile_and_generate_assets_for::<Bls12381>(circuit_data, &assets_dir)
+        },
+        _ => unreachable!("ensured by clap"),
+    }
+    .unwrap();
 
     print!("done in {:?}s", now.elapsed().as_secs());
 }

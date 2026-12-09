@@ -74,6 +74,7 @@ impl ProversManager {
                 checksums,
                 &config.public_params.groth16_assets.r1cs_file,
                 &config.public_params.groth16_assets.pk_file,
+                config.public_params.groth16_assets.curve.into(),
             )
             .await
             .context("initializing Large prover")?;
