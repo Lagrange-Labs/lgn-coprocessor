@@ -156,13 +156,13 @@ async fn main() {
         // scope to avoid stack overflow, and also need to avoid passing into an async function.
         let preprocessing_params = build_preprocessing_params();
         let query_params = build_query_parameters(&preprocessing_params);
-        generate_groth16_assets(&param_storage_settings, &query_params, &args.groth16_curve);
 
         let _ = store_preprocessing_params(&param_storage_settings, &preprocessing_params);
         let _ = store_query_params(&param_storage_settings, &query_params);
 
         query_params
     };
+    // Generated once for both modes, after the preprocessing parameters are dropped.
     generate_groth16_assets(&param_storage_settings, &query_params, &args.groth16_curve);
 
     write_hashes(&param_storage_settings);
