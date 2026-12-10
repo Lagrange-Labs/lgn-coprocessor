@@ -3,11 +3,11 @@ resolver = "2"
 members = ["lgn-auth", "lgn-messages", "lgn-provers", "lgn-worker"]
 
 [workspace.dependencies]
-groth16_framework = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "3.0.0"}
-mp2_common = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "3.0.0"}
-mp2_v1 = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "3.0.0"}
-parsil = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "3.0.0"}
-verifiable-db = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "3.0.0"}
+groth16_framework = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", branch = "feat/bls12-381-groth16" }
+mp2_common = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", branch = "feat/bls12-381-groth16" }
+mp2_v1 = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", branch = "feat/bls12-381-groth16" }
+parsil = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", branch = "feat/bls12-381-groth16" }
+verifiable-db = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", branch = "feat/bls12-381-groth16" }
 
 alloy = { version = "1.0", features = [ "serde" ] }
 futures = { version = "0.3" }
