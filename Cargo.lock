@@ -3368,7 +3368,7 @@ dependencies = [
 [[package]]
 name = "gnark-utils"
 version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#28a6b7d8a282da0cf8a142dceea6590d62c80ae9"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#e54e2af8f1858b5a8d826cd68db30e08aa23db8f"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3388,7 +3388,7 @@ dependencies = [
 [[package]]
 name = "groth16_framework"
 version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#28a6b7d8a282da0cf8a142dceea6590d62c80ae9"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#e54e2af8f1858b5a8d826cd68db30e08aa23db8f"
 dependencies = [
  "alloy",
  "anyhow",
@@ -3479,6 +3479,7 @@ dependencies = [
  "allocator-api2",
  "equivalent",
  "foldhash 0.1.5",
+ "serde",
 ]
 
 [[package]]
@@ -4751,7 +4752,7 @@ dependencies = [
 [[package]]
 name = "mp2_common"
 version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#28a6b7d8a282da0cf8a142dceea6590d62c80ae9"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#e54e2af8f1858b5a8d826cd68db30e08aa23db8f"
 dependencies = [
  "alloy",
  "anyhow",
@@ -4778,7 +4779,7 @@ dependencies = [
 [[package]]
 name = "mp2_test"
 version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#28a6b7d8a282da0cf8a142dceea6590d62c80ae9"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#e54e2af8f1858b5a8d826cd68db30e08aa23db8f"
 dependencies = [
  "alloy",
  "anyhow",
@@ -4797,7 +4798,7 @@ dependencies = [
 [[package]]
 name = "mp2_v1"
 version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#28a6b7d8a282da0cf8a142dceea6590d62c80ae9"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#e54e2af8f1858b5a8d826cd68db30e08aa23db8f"
 dependencies = [
  "alloy",
  "anyhow",
@@ -5224,7 +5225,7 @@ dependencies = [
 [[package]]
 name = "parsil"
 version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#28a6b7d8a282da0cf8a142dceea6590d62c80ae9"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#e54e2af8f1858b5a8d826cd68db30e08aa23db8f"
 dependencies = [
  "alloy",
  "anyhow",
@@ -6062,7 +6063,7 @@ dependencies = [
 [[package]]
 name = "recursion_framework"
 version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#28a6b7d8a282da0cf8a142dceea6590d62c80ae9"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#e54e2af8f1858b5a8d826cd68db30e08aa23db8f"
 dependencies = [
  "anyhow",
  "log",
@@ -6766,7 +6767,7 @@ dependencies = [
 [[package]]
 name = "ryhope"
 version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#28a6b7d8a282da0cf8a142dceea6590d62c80ae9"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#e54e2af8f1858b5a8d826cd68db30e08aa23db8f"
 dependencies = [
  "anyhow",
  "bb8",
@@ -8349,7 +8350,7 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 [[package]]
 name = "verifiable-db"
 version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#28a6b7d8a282da0cf8a142dceea6590d62c80ae9"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?branch=feat%2Fbls12-381-groth16#e54e2af8f1858b5a8d826cd68db30e08aa23db8f"
 dependencies = [
  "alloy",
  "anyhow",
