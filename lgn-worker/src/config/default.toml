@@ -33,3 +33,7 @@ circuit_file = "groth16_assets/circuit.bin"
 r1cs_file = "groth16_assets/r1cs.bin"
 # Parameters name in S3 and file name where it's will be stored
 pk_file = "groth16_assets/pk.bin"
+# Curve of the Groth16 proofs: "bn254" (default) or "bls12_381". The asset files above must
+# have been generated over it (`gen-params --groth16-curve`), e.g. under groth16_assets_bls12_381/.
+# A worker proves over a single curve.
+curve = "bn254"

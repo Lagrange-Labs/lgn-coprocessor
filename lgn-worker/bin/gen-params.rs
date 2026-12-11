@@ -2,15 +2,18 @@
 #![allow(incomplete_features)]
 
 use std::fs::File;
-use std::io::Read;
+use std::io::BufReader;
+use std::io::BufWriter;
 use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
 use std::time::Instant;
 
 use clap::Parser;
-use groth16_framework::compile_and_generate_assets;
+use groth16_framework::compile_and_generate_assets_for;
 use groth16_framework::utils::clone_circuit_data;
+use groth16_framework::Bls12381;
+use groth16_framework::Bn254;
 use lgn_messages::types::v1::query::NUM_CHUNKS;
 use lgn_messages::types::v1::query::NUM_ROWS;
 use lgn_provers::params::PARAMS_CHECKSUM_FILENAME;
@@ -27,6 +30,8 @@ use mp2_v1::api::PublicParameters;
 use verifiable_db::api::QueryParameters;
 
 const GROTH16_ASSETS_PREFIX: &str = "groth16_assets";
+/// Where BLS12-381 Groth16 assets are stored, next to the BN254 ones.
+const GROTH16_BLS12_381_ASSETS_PREFIX: &str = "groth16_assets_bls12_381";
 const PP_BIN_KEY: &str = "preprocessing_params.bin";
 const QP_BIN_KEY: &str = "query_params.bin";
 
@@ -83,6 +88,12 @@ struct Args {
 
     #[arg(short, long, value_parser = ["major", "hash"])]
     mode: String,
+
+    /// Curve of the Groth16 assets: `bn254` (stored in groth16_assets/) or `bls12_381`
+    /// (stored in groth16_assets_bls12_381/). Workers select it with
+    /// `public_params.groth16_assets.curve`.
+    #[arg(long, value_parser = ["bn254", "bls12_381"], default_value = "bn254")]
+    groth16_curve: String,
 }
 
 /// Given a config, walk its PPs direct and write the list of the relative path
@@ -139,23 +150,62 @@ async fn main() {
 
     println!("serializing parameters to `{}`", args.params_root_dir);
 
+    // Each set of parameters is dropped as soon as what comes next no longer needs it, so the
+    // peak memory is that of the largest step rather than the sum of the steps.
     let query_params = if args.only_groth16 {
-        load_query_params_from_disk(&param_storage_settings)
+        let query_params = load_query_params_from_disk(&param_storage_settings);
+        report_peak_memory("load query params");
+        query_params
     } else {
         // TRICKY: The parameters have large size, we suppose to generate and drop it in a local
         // scope to avoid stack overflow, and also need to avoid passing into an async function.
-        let preprocessing_params = build_preprocessing_params();
-        let query_params = build_query_parameters(&preprocessing_params);
-        generate_groth16_assets(&param_storage_settings, &query_params);
-
-        let _ = store_preprocessing_params(&param_storage_settings, &preprocessing_params);
+        let preprocessing_params_info = {
+            let preprocessing_params = build_preprocessing_params();
+            report_peak_memory("build preprocessing params");
+            let _ = store_preprocessing_params(&param_storage_settings, &preprocessing_params);
+            report_peak_memory("store preprocessing params");
+            // The query parameters only need this summary of the preprocessing parameters.
+            preprocessing_params.get_params_info().unwrap()
+        };
+        let query_params = build_query_parameters(&preprocessing_params_info);
+        report_peak_memory("build query params");
         let _ = store_query_params(&param_storage_settings, &query_params);
+        report_peak_memory("store query params");
 
         query_params
     };
-    generate_groth16_assets(&param_storage_settings, &query_params);
+    // Takes ownership of the query parameters, to drop them once their final circuit is copied.
+    generate_groth16_assets(&param_storage_settings, query_params, &args.groth16_curve);
+    report_peak_memory("groth16 assets");
 
     write_hashes(&param_storage_settings);
+    report_peak_memory("write hashes");
+}
+
+/// Print the process' peak resident memory since the previous call (Linux `VmHWM`, which
+/// includes the Go heap of the Groth16 step), then reset the peak so that each phase is
+/// measured separately. Best effort: does nothing where `/proc` is unavailable.
+fn report_peak_memory(phase: &str) {
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return;
+    };
+    let kib = |name: &str| {
+        status
+            .lines()
+            .find(|line| line.starts_with(name))
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse::<u64>().ok())
+    };
+    if let (Some(peak), Some(current)) = (kib("VmHWM:"), kib("VmRSS:")) {
+        let gib = |kib: u64| kib as f64 / (1024.0 * 1024.0);
+        println!(
+            "[memory] {phase}: peak {:.1} GiB, current {:.1} GiB",
+            gib(peak),
+            gib(current)
+        );
+    }
+    // Writing 5 to clear_refs resets VmHWM to the current RSS.
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
 }
 
 /// Build preprocessing parameters
@@ -174,33 +224,32 @@ fn store_preprocessing_params<const MAX_NUM_COLUMNS: usize>(
     param_settings: &ParamGenerationSettings,
     preprocessing_params: &PublicParameters<MAX_NUM_COLUMNS>,
 ) -> PathBuf {
-    let _now = Instant::now();
-
-    // Serialize the preprocessing parameters.
-    let data = bincode::serialize(&preprocessing_params).unwrap();
-
-    // Store on disk
     let file_path = Path::new(param_settings.params_dir().as_str()).join(PP_BIN_KEY);
-
-    // Try to create the parent dir if not exists.
-    if let Some(parent_dir) = file_path.parent() {
-        std::fs::create_dir_all(parent_dir).expect("Parent dirs should be created");
-    }
-
-    let mut buffer = File::create(file_path.clone()).unwrap();
-    buffer.write_all(&data).unwrap();
-
+    serialize_to_file(&file_path, preprocessing_params);
     file_path
 }
 
-/// Build query parameters from preprocessing parameters
-fn build_query_parameters<const MAX_NUM_COLUMNS: usize>(
-    indexing_params: &PublicParameters<MAX_NUM_COLUMNS>
-) -> QueryParams {
+/// Serialize `value` straight into `file_path` (creating its parent dirs), without building
+/// the multi-GB serialized form in memory first.
+fn serialize_to_file<T: serde::Serialize + ?Sized>(
+    file_path: &Path,
+    value: &T,
+) {
+    if let Some(parent_dir) = file_path.parent() {
+        std::fs::create_dir_all(parent_dir).expect("Parent dirs should be created");
+    }
+    let mut writer = BufWriter::new(File::create(file_path).unwrap());
+    bincode::serialize_into(&mut writer, value)
+        .unwrap_or_else(|err| panic!("Failed to serialize to {}: {err}", file_path.display()));
+    writer.flush().unwrap();
+}
+
+/// Build query parameters from the preprocessing parameters' info
+/// (`PublicParameters::get_params_info`)
+fn build_query_parameters(preprocessing_params_info: &[u8]) -> QueryParams {
     let now = Instant::now();
     print!("Generating the querying  parameters...");
-    let params =
-        QueryParameters::build_params(&indexing_params.get_params_info().unwrap()).unwrap();
+    let params = QueryParameters::build_params(preprocessing_params_info).unwrap();
     println!("done in {:?}s", now.elapsed().as_secs());
     params
 }
@@ -210,60 +259,59 @@ fn store_query_params(
     param_settings: &ParamGenerationSettings,
     query_params: &QueryParams,
 ) -> PathBuf {
-    let _now = Instant::now();
-
-    // Serialize the preprocessing parameters.
-    let data = bincode::serialize(query_params).unwrap();
-
-    // Store on disk
     let file_path = Path::new(param_settings.params_dir().as_str()).join(QP_BIN_KEY);
-
-    // Try to create the parent dir if not exists.
-    if let Some(parent_dir) = file_path.parent() {
-        std::fs::create_dir_all(parent_dir).expect("Parent dirs should be created");
-    }
-
-    let mut buffer = File::create(file_path.clone()).unwrap();
-    buffer.write_all(&data).unwrap();
-
+    serialize_to_file(&file_path, query_params);
     file_path
 }
 
-/// Load query parameters from disk
+/// Load query parameters from disk, deserializing while reading (the serialized form is
+/// never held in memory as a whole).
 fn load_query_params_from_disk(param_settings: &ParamGenerationSettings) -> QueryParams {
     let now = Instant::now();
     print!("Loading querying parameters from disk...");
 
     let file_path = Path::new(param_settings.params_dir().as_str()).join(QP_BIN_KEY);
-    let mut file = File::open(file_path).unwrap_or_else(|_| panic!("Failed to open {QP_BIN_KEY}"));
-    let mut buffer = Vec::new();
-    file.read_to_end(&mut buffer).expect("Failed to read file");
-
-    let query_params: QueryParams =
-        bincode::deserialize(&buffer).expect("Failed to deserialize query parameters");
+    let file = File::open(file_path).unwrap_or_else(|_| panic!("Failed to open {QP_BIN_KEY}"));
+    let query_params: QueryParams = bincode::deserialize_from(BufReader::new(file))
+        .expect("Failed to deserialize query parameters");
 
     println!("done in {:?}s", now.elapsed().as_secs());
 
     query_params
 }
 
-/// Generate Groth16 asset files and save to disk
+/// Generate Groth16 asset files and save to disk.
+///
+/// Takes ownership of the query parameters: only their final circuit is needed, so they are
+/// dropped before the (memory-hungry) Groth16 setup.
 fn generate_groth16_assets(
     param_settings: &ParamGenerationSettings,
-    query_params: &QueryParams,
+    query_params: QueryParams,
+    curve: &str,
 ) {
     let now = Instant::now();
 
-    print!("Generating Groth16 assets...");
+    print!("Generating {curve} Groth16 assets...");
 
     // Get the final circuit data of the query parameters.
-    let circuit_data = query_params.final_proof_circuit_data();
-    let circuit_data = clone_circuit_data(circuit_data)
+    let circuit_data = clone_circuit_data(query_params.final_proof_circuit_data())
         .unwrap_or_else(|err| panic!("Failed to clone the circuit data: {err}"));
+    drop(query_params);
 
     // Compile and generate the Groth16 asset files.
-    let assets_dir = format!("{}/{GROTH16_ASSETS_PREFIX}", param_settings.params_dir());
-    compile_and_generate_assets(circuit_data, &assets_dir).unwrap();
+    let params_dir = param_settings.params_dir();
+    match curve {
+        "bn254" => {
+            let assets_dir = format!("{params_dir}/{GROTH16_ASSETS_PREFIX}");
+            compile_and_generate_assets_for::<Bn254>(circuit_data, &assets_dir)
+        },
+        "bls12_381" => {
+            let assets_dir = format!("{params_dir}/{GROTH16_BLS12_381_ASSETS_PREFIX}");
+            compile_and_generate_assets_for::<Bls12381>(circuit_data, &assets_dir)
+        },
+        _ => unreachable!("ensured by clap"),
+    }
+    .unwrap();
 
     print!("done in {:?}s", now.elapsed().as_secs());
 }
