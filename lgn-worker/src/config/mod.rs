@@ -90,6 +90,29 @@ pub(crate) struct Groth16Assets {
     pub(crate) circuit_file: String,
     pub(crate) r1cs_file: String,
     pub(crate) pk_file: String,
+    /// The curve the Groth16 proofs are generated over; the asset files must have been
+    /// generated over it. Defaults to BN254.
+    #[serde(default)]
+    pub(crate) curve: Groth16CurveConfig,
+}
+
+/// The curve of the Groth16 proofs, as written in the config: `"bn254"` or `"bls12_381"`.
+#[derive(Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Groth16CurveConfig {
+    #[default]
+    #[serde(rename = "bn254")]
+    Bn254,
+    #[serde(rename = "bls12_381")]
+    Bls12381,
+}
+
+impl From<Groth16CurveConfig> for lgn_provers::provers::v1::groth16::Curve {
+    fn from(curve: Groth16CurveConfig) -> Self {
+        match curve {
+            Groth16CurveConfig::Bn254 => Self::Bn254,
+            Groth16CurveConfig::Bls12381 => Self::Bls12_381,
+        }
+    }
 }
 
 impl Groth16Assets {
@@ -192,4 +215,55 @@ fn add_mp2_version_path_to_url(
         },
     };
     format!("{url}/{tag}")
+}
+
+#[cfg(test)]
+mod tests {
+    use config::File;
+
+    use super::*;
+
+    fn parse<T: serde::de::DeserializeOwned>(toml: &str) -> Result<T, config::ConfigError> {
+        config::Config::builder()
+            .add_source(File::from_str(toml, FileFormat::Toml))
+            .build()?
+            .try_deserialize()
+    }
+
+    const ASSETS: &str = r#"
+        circuit_file = "groth16_assets/circuit.bin"
+        r1cs_file = "groth16_assets/r1cs.bin"
+        pk_file = "groth16_assets/pk.bin"
+    "#;
+
+    #[test]
+    fn default_config_uses_bn254() {
+        let config: Config = parse(&DEFAULT_CONFIG).unwrap();
+        assert_eq!(
+            config.public_params.groth16_assets.curve,
+            Groth16CurveConfig::Bn254
+        );
+    }
+
+    #[test]
+    fn groth16_curve_defaults_to_bn254() {
+        let assets: Groth16Assets = parse(ASSETS).unwrap();
+        assert_eq!(assets.curve, Groth16CurveConfig::Bn254);
+    }
+
+    #[test]
+    fn groth16_curve_is_configurable() {
+        for (name, expected) in [
+            ("bn254", lgn_provers::provers::v1::groth16::Curve::Bn254),
+            (
+                "bls12_381",
+                lgn_provers::provers::v1::groth16::Curve::Bls12_381,
+            ),
+        ] {
+            let assets: Groth16Assets = parse(&format!("{ASSETS}\ncurve = \"{name}\"")).unwrap();
+            let curve: lgn_provers::provers::v1::groth16::Curve = assets.curve.into();
+            assert_eq!(curve, expected);
+        }
+        assert!(parse::<Groth16Assets>(&format!("{ASSETS}\ncurve = \"bls12-377\"")).is_err());
+    }
 }
