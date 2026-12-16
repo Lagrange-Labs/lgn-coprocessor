@@ -13,12 +13,22 @@ on:
 jobs:
   public-params:
     name: Generate & Upload PPs
-    runs-on: ['nix-128g']
+    # ARC runner (self-hosted on Hetzner, ephemeral): 32 vCPU, 128 GB.
+    runs-on: arc-runner-ccx53
     environment: CI
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: Install xz
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xz-utils
+      - uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-26.11
+      - name: Install devenv
+        run: nix-env -i devenv -f '<nixpkgs>'
       - name: Generate PPs
         shell: devenv shell bash -- -e {0}
         run: |

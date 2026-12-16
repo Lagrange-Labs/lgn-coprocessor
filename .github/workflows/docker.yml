@@ -1,4 +1,4 @@
-name: Build and Publish Docker Images
+name: (Docker) Build and Publish
 
 on:
   push:
@@ -8,183 +8,33 @@ on:
       - main
       - holesky
       - mainnet
-      - docker
-      - hack-merge-table
   pull_request:
     branches:
       - '**'
+  workflow_dispatch:
+
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-permissions:
-  id-token: write   # This is required for requesting the JWT
-  contents: read    # This is required for actions/checkout
-
 jobs:
-  base:
-    name: build base
-    runs-on: ['hostname:hetzner-dedicated-6']
-    outputs:
-     RUNNER: ${{ steps.get-label.outputs.runner_name }}
-    steps:
-      - name: Get Runner Label
-        id: get-label
-        run: |
-          if [[ "${{ runner.name }}" == *"@hetzner-dedicated-6" ]]; then
-            echo "runner_name=hostname:hetzner-dedicated-6" >> $GITHUB_OUTPUT
-          else
-            echo "runner_name=nix-128g" >> $GITHUB_OUTPUT
-          fi
-      - name: Cleanup docker build cache
-        run: |
-          docker system prune --force
-          docker builder prune --all --force
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          submodules: "recursive"
-
-      - name: Build base
-        env:
-          DOCKER_BUILDKIT: 1
-        run: |
-          docker build --tag base:${{ github.sha }} --file docker/base/Dockerfile . --platform linux/amd64 --build-arg INSTRUCTION_SET="x86-64-v3"
-  build:
-    needs: base
-    runs-on: ${{needs.base.outputs.RUNNER}}
-    strategy:
-      fail-fast: false
-      matrix:
-        image: [worker]
-        include:
-          - image: worker
-            docker_file: docker/worker/Dockerfile
-            platform: linux/amd64
-    steps:
-      - name: Get Runner Label
-        id: get-label
-        run: |
-          if [[ "${{ runner.name }}" == *"@hetzner-dedicated-6" ]]; then
-            echo "runner_name=hostname:hetzner-dedicated-6" >> $GITHUB_OUTPUT
-          else
-            echo "runner_name=nix-128g" >> $GITHUB_OUTPUT
-          fi
-      - name: Cleanup docker build cache
-        run: |
-          docker system prune --force
-          docker builder prune --all --force
-      - name: Checkout code
-        uses: actions/checkout@v4
-      - name: Build and push images
-        env:
-          DOCKER_BUILDKIT: 1
-        run: |
-          TAG=$(echo ${{ github.ref_name }} | tr "[]/" -)
-          docker build \
-                  -t ${{ matrix.image }}:${{ github.sha }} \
-                  -f ${{ matrix.docker_file }} . \
-                  --platform ${{ matrix.platform }} \
-                  --build-arg INSTRUCTION_SET="x86-64-v3" \
-                  --build-arg BASE_IMAGE_TAG=${{ github.sha }}
-
-  lint:
-    needs: base
-    runs-on: ${{needs.base.outputs.RUNNER}}
-    steps:
-
-      - name: clippy
-        run: |
-            docker run --rm base:${{ github.sha }} cargo clippy --all-targets --all -- -D warnings
-      - name: fmt
-        run: |
-            docker run --rm base:${{ github.sha }} cargo fmt --all -- --check
-
-  bbuild:
-    needs: base
-    runs-on: ${{needs.base.outputs.RUNNER}}
-    steps:
-      - name: bbuild
-        run: |
-            docker run --rm base:${{ github.sha }} cargo build --all
-
-  test:
-    needs: base
-    runs-on: ${{needs.base.outputs.RUNNER}}
-    steps:
-      - name: test
-        run: |
-            docker run --rm base:${{ github.sha }} cargo test
-
-  private-push:
-    name: Push Docker Images to AWS
-    runs-on: ${{needs.base.outputs.RUNNER}}
-    needs:
-      - build
-      - base
-    strategy:
-      fail-fast: false
-      matrix:
-        environment: [devnet, testnet, mainnet]
-        image: [worker]
-        include:
-          - environment: devnet
-            aws_account_id: ${{ vars.ZKMR_DEVNET_AWS_ACCOUNT_ID }}
-          - environment: testnet
-            aws_account_id: ${{ vars.ZKMR_TESTNET_AWS_ACCOUNT_ID }}
-          - environment: mainnet
-            aws_account_id: ${{ vars.ZKMR_MAINNET_AWS_ACCOUNT_ID }}
-    steps:
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: arn:aws:iam::${{ matrix.aws_account_id }}:role/github-actions-ecr-access-role
-          role-session-name: github-actions-ecr-access-role
-          aws-region: ${{ vars.ZKMR_AWS_REGION }}
-
-      - name: Login to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Push to ECR
-        env:
-          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-        run: |
-              TAG=$(echo ${{ github.ref_name }} | tr "[]/" -)
-              docker tag ${{ matrix.image }}:${{ github.sha }} $ECR_REGISTRY/${{ matrix.image }}:${{ github.sha }}
-              docker tag ${{ matrix.image }}:${{ github.sha }} $ECR_REGISTRY/${{ matrix.image }}:${TAG}
-              docker push $ECR_REGISTRY/${{ matrix.image }}:${{ github.sha }}
-              docker push $ECR_REGISTRY/${{ matrix.image }}:${TAG}
-
-              if [[ ${{ github.ref }} == 'refs/heads/main' ]]; then
-                docker tag ${{ matrix.image }}:${{ github.sha }} $ECR_REGISTRY/${{ matrix.image }}:latest
-                docker push $ECR_REGISTRY/${{ matrix.image }}:latest
-              fi
-
-              if [[ ${{ github.ref }} == 'refs/tags/v'* ]]; then
-                docker tag ${{ matrix.image }}:${{ github.sha }} $ECR_REGISTRY/${{ matrix.image }}:${TAG}
-                docker push $ECR_REGISTRY/${{ matrix.image }}:${TAG}
-              fi
-  public-push:
-    name: Push Docker Images to Docker hub
-    # if: contains('main holesky mainnet v1_base', github.ref_name) || startsWith(github.ref, 'refs/tags/')
-    runs-on: ${{needs.base.outputs.RUNNER}}
-    needs:
-      - build
-      - base
-    steps:
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Push to public repo
-        run: |
-          if [[ ${{ github.ref_name }} == 'main' ]]; then
-            tag=latest
-          else
-            tag=$(echo ${{ github.ref_name }} | tr "[]/" -)
-          fi
-          docker tag worker:${{ github.sha }} lagrangelabs/worker:${tag}
-          docker push lagrangelabs/worker:${tag}
+  docker:
+    uses: Lagrange-Labs/github-workflows/.github/workflows/docker-matrix-build.yml@main
+    with:
+      path-filters: |
+        worker:
+          - 'Cargo.toml'
+          - 'Cargo.lock'
+          - 'rust-toolchain'
+          - 'lgn-*/**'
+          - 'lagrange-protobuf'
+          - 'docker/worker/Dockerfile'
+          - '.github/workflows/docker.yml'
+      all-images: '["worker"]'
+      dockerfile-pattern: 'docker/{image}/Dockerfile'
+      default-branch: main
+      # ARC runners (self-hosted on Hetzner, ephemeral); the release profile uses fat LTO.
+      build-runner: arc-runner-ccx43
+      checkout-submodules: recursive
+      post-trivy-comment: false
+    secrets: inherit

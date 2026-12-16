@@ -1,0 +1,59 @@
+name: (Docker) Lint and Test
+
+on:
+  push:
+    branches:
+      - main
+      - holesky
+      - mainnet
+  pull_request:
+    branches:
+      - '**'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    name: Lint and Test
+    # ARC runners (self-hosted on Hetzner, ephemeral): every job gets a fresh machine, so the
+    # image is built and used within this single job.
+    runs-on: arc-runner-ccx43
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build base image
+        env:
+          DOCKER_BUILDKIT: 1
+        run: |
+          docker build --tag base:${{ github.sha }} --file docker/base/Dockerfile . \
+            --platform linux/amd64 --build-arg INSTRUCTION_SET="x86-64-v3"
+
+      # One long-lived container, so that the toolchain and the target directory are shared by
+      # the steps below.
+      - name: Start container
+        run: docker run -d --name ci base:${{ github.sha }} sleep infinity
+
+      - name: fmt
+        run: docker exec ci cargo fmt --all -- --check
+
+      - name: clippy
+        run: docker exec ci cargo clippy --all-targets --all -- -D warnings
+
+      - name: build
+        run: docker exec ci cargo build --all
+
+      - name: test
+        run: docker exec ci cargo test
+
+      - name: Stop container
+        if: always()
+        run: docker rm -f ci || true
