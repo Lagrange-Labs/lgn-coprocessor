@@ -3,7 +3,7 @@
 # Stage 1: Build the binaries
 FROM rustlang/rust@sha256:8805767e93e63cd2d1089e6421afcb7d81e0f2cd246b7ab390aad81e45e33674 AS builder
 
-ARG GO_VERSION=1.22.2
+ARG GO_VERSION=1.27.4
 ARG INSTRUCTION_SET="x86-64-v3"
 ARG BUILD_FLAGS="--release"
 
