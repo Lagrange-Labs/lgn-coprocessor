@@ -3,11 +3,11 @@ resolver = "2"
 members = ["lgn-auth", "lgn-messages", "lgn-provers", "lgn-worker"]
 
 [workspace.dependencies]
-groth16_framework = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "9713b3bf99210acbdb4b718d78b9ea74163684a4" }
-mp2_common = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "9713b3bf99210acbdb4b718d78b9ea74163684a4" }
-mp2_v1 = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "9713b3bf99210acbdb4b718d78b9ea74163684a4" }
-parsil = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "9713b3bf99210acbdb4b718d78b9ea74163684a4" }
-verifiable-db = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "9713b3bf99210acbdb4b718d78b9ea74163684a4" }
+groth16_framework = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "feab22f629d04ce90418eeacc39a263200768b6b" }
+mp2_common = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "feab22f629d04ce90418eeacc39a263200768b6b" }
+mp2_v1 = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "feab22f629d04ce90418eeacc39a263200768b6b" }
+parsil = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "feab22f629d04ce90418eeacc39a263200768b6b" }
+verifiable-db = { git = "https://github.com/Lagrange-Labs/mapreduce-plonky2.git", rev = "feab22f629d04ce90418eeacc39a263200768b6b" }
 
 alloy = { version = "1.0", features = [ "serde" ] }
 futures = { version = "0.3" }
