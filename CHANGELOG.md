@@ -1,8 +1,18 @@
 # Changelog
 
+## [4.0.0] - 2026-12-23
+
+[Compare ae0cf59 ... 2afc1ea](https://github.com/Lagrange-Labs/lgn-coprocessor/compare/ae0cf59d608a2fc03736b69750caee4be2c00aed...2afc1ea1f4e616104ee78a95b595106480c2cf36)
+
+### Miscellaneous Tasks
+
+
+
+- Upgrade mapreduce-plonky2 to v4.0.0 - in [PR #247](https://github.com/Lagrange-Labs/lgn-coprocessor/pull/247)
+
 ## [3.0.0] - 2026-12-23
 
-[Compare dbebb26 ... 2c616fe](https://github.com/Lagrange-Labs/lgn-coprocessor/compare/dbebb26ee42f707536d2312f559f8959fbb2a080...2c616fee7c78c6ee0324fa12332c482abc4d1098)
+[Compare dbebb26 ... ae0cf59](https://github.com/Lagrange-Labs/lgn-coprocessor/compare/dbebb26ee42f707536d2312f559f8959fbb2a080...ae0cf59d608a2fc03736b69750caee4be2c00aed)
 
 ### Features
 
@@ -35,6 +45,13 @@
 - Alternative curve for PPs generation - in [PR #244](https://github.com/Lagrange-Labs/lgn-coprocessor/pull/244)
 
 - Align lgn-auth version - in [PR #245](https://github.com/Lagrange-Labs/lgn-coprocessor/pull/245)
+
+
+### Release
+
+
+
+- V3.0.0 - in [PR #246](https://github.com/Lagrange-Labs/lgn-coprocessor/pull/246)
 
 ## [2.0.1] - 2025-07-17
 
