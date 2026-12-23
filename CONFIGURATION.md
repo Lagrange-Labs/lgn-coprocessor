@@ -39,10 +39,15 @@ lagr_private_key = xxx
 port = ...
 
 [public_params]
-# Where to fetch the PPs from
+# Where to fetch the PPs from: they are downloaded from <params_root_url>/<version>/<curve>/,
+# <version> being mp2's major version (or pps_override) and <curve> groth16_assets.curve
 params_root_url = ...
 # Where to PPs will be stored on disk, defaults to ./zkmr_params
 dir = ...
+
+[public_params.groth16_assets]
+# The curve of the Groth16 proofs, "bn254" (default) or "bls12_381"; it selects the PPs subfolder
+curve = ...
 
  ```
 

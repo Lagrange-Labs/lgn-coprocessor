@@ -13,7 +13,8 @@ lagr_keystore = "lagr_keystore.json"
 port = 9090
 
 [public_params]
-# PPs root URL
+# PPs root URL: the PPs are fetched from <params_root_url>/<version>/<curve>/, where <version> is
+# mp2's major version (or `pps_override`) and <curve> is `groth16_assets.curve`.
 params_root_url = "https://public-parameters.distributed-query.io"
 # Where to store PPs
 dir = "./zkmr_params"
@@ -33,7 +34,7 @@ circuit_file = "groth16_assets/circuit.bin"
 r1cs_file = "groth16_assets/r1cs.bin"
 # Parameters name in S3 and file name where it's will be stored
 pk_file = "groth16_assets/pk.bin"
-# Curve of the Groth16 proofs: "bn254" (default) or "bls12_381". The asset files above must
-# have been generated over it (`gen-params --groth16-curve`), e.g. under groth16_assets_bls12_381/.
-# A worker proves over a single curve.
+# Curve of the Groth16 proofs: "bn254" (default) or "bls12_381". It also selects the PPs
+# subfolder (<version>/bn254/ or <version>/bls12_381/), which `gen-params --groth16-curve`
+# generates for that curve. A worker proves over a single curve.
 curve = "bn254"
