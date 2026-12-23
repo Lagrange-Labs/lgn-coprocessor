@@ -31,13 +31,11 @@ jobs:
         run: nix-env -i devenv -f '<nixpkgs>'
       - name: Generate PPs
         shell: devenv shell bash -- -e {0}
-        env:
-          MODE: ${{ inputs.mode }}
         run: |
           ulimit -s unlimited
           # The PPs of both curves, in zkmr_params/<version>/{bn254,bls12_381}/, the folders
           # their workers download from; both share the same query parameters.
-          cargo run --release --bin gen-params -- --mode "$MODE" --groth16-curve bn254,bls12_381
+          cargo run --release --bin gen-params -- --mode ${{ inputs.mode }} --groth16-curve bn254,bls12_381
       - name: Upload PPs to S3
         shell: devenv shell bash -- -e {0}
         run: lgn-worker/bin/upload-s3.pl zkmr_params https://6947101809337eb271c6f69060934681.r2.cloudflarestorage.com
