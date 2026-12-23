@@ -51,9 +51,14 @@ impl PublicParamsConfig {
         self.groth16_assets.validate();
     }
 
-    /// Build the base URL with path of mp2 version for downloading param files.
+    /// Build the base URL for downloading param files: the PPs version (mp2 major version, or
+    /// `pps_override`), then the Groth16 curve, e.g. `https://base.com/3/bls12_381`. Each curve
+    /// has its own complete set of PPs and checksum file (see `gen-params --groth16-curve`).
     pub fn params_base_url(&self) -> String {
-        add_mp2_version_path_to_url(&self.params_root_url, self.pps_override.as_ref())
+        let curve: lgn_provers::provers::v1::groth16::Curve = self.groth16_assets.curve.into();
+        let version_url =
+            add_mp2_version_path_to_url(&self.params_root_url, self.pps_override.as_ref());
+        format!("{version_url}/{}", curve.name())
     }
 
     /// Build the URL for downloading the checksum file.
@@ -265,5 +270,33 @@ mod tests {
             assert_eq!(curve, expected);
         }
         assert!(parse::<Groth16Assets>(&format!("{ASSETS}\ncurve = \"bls12-377\"")).is_err());
+    }
+
+    #[test]
+    fn params_urls_depend_on_the_curve() {
+        let mut params = parse::<Config>(&DEFAULT_CONFIG).unwrap().public_params;
+        params.params_root_url = "https://pps.example".to_string();
+        params.pps_override = Some("abcdef".to_string());
+        assert_eq!(params.params_base_url(), "https://pps.example/abcdef/bn254");
+        assert_eq!(
+            params.checksum_file_url(),
+            "https://pps.example/abcdef/bn254/public_params.hash"
+        );
+
+        params.groth16_assets.curve = Groth16CurveConfig::Bls12381;
+        assert_eq!(
+            params.params_base_url(),
+            "https://pps.example/abcdef/bls12_381"
+        );
+
+        // Without an override, the version is mp2's major version.
+        params.pps_override = None;
+        let major = semver::Version::parse(verifiable_db::version())
+            .unwrap()
+            .major;
+        assert_eq!(
+            params.params_base_url(),
+            format!("https://pps.example/{major}/bls12_381")
+        );
     }
 }
