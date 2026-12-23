@@ -3367,8 +3367,8 @@ dependencies = [
 
 [[package]]
 name = "gnark-utils"
-version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=feab22f629d04ce90418eeacc39a263200768b6b#feab22f629d04ce90418eeacc39a263200768b6b"
+version = "4.0.0"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=699af4646532bc2e8bbc86f5f32f71d022065606#699af4646532bc2e8bbc86f5f32f71d022065606"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3387,8 +3387,8 @@ dependencies = [
 
 [[package]]
 name = "groth16_framework"
-version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=feab22f629d04ce90418eeacc39a263200768b6b#feab22f629d04ce90418eeacc39a263200768b6b"
+version = "4.0.0"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=699af4646532bc2e8bbc86f5f32f71d022065606#699af4646532bc2e8bbc86f5f32f71d022065606"
 dependencies = [
  "alloy",
  "anyhow",
@@ -4751,8 +4751,8 @@ dependencies = [
 
 [[package]]
 name = "mp2_common"
-version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=feab22f629d04ce90418eeacc39a263200768b6b#feab22f629d04ce90418eeacc39a263200768b6b"
+version = "4.0.0"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=699af4646532bc2e8bbc86f5f32f71d022065606#699af4646532bc2e8bbc86f5f32f71d022065606"
 dependencies = [
  "alloy",
  "anyhow",
@@ -4778,8 +4778,8 @@ dependencies = [
 
 [[package]]
 name = "mp2_test"
-version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=feab22f629d04ce90418eeacc39a263200768b6b#feab22f629d04ce90418eeacc39a263200768b6b"
+version = "4.0.0"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=699af4646532bc2e8bbc86f5f32f71d022065606#699af4646532bc2e8bbc86f5f32f71d022065606"
 dependencies = [
  "alloy",
  "anyhow",
@@ -4797,8 +4797,8 @@ dependencies = [
 
 [[package]]
 name = "mp2_v1"
-version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=feab22f629d04ce90418eeacc39a263200768b6b#feab22f629d04ce90418eeacc39a263200768b6b"
+version = "4.0.0"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=699af4646532bc2e8bbc86f5f32f71d022065606#699af4646532bc2e8bbc86f5f32f71d022065606"
 dependencies = [
  "alloy",
  "anyhow",
@@ -5224,8 +5224,8 @@ dependencies = [
 
 [[package]]
 name = "parsil"
-version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=feab22f629d04ce90418eeacc39a263200768b6b#feab22f629d04ce90418eeacc39a263200768b6b"
+version = "4.0.0"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=699af4646532bc2e8bbc86f5f32f71d022065606#699af4646532bc2e8bbc86f5f32f71d022065606"
 dependencies = [
  "alloy",
  "anyhow",
@@ -6062,8 +6062,8 @@ dependencies = [
 
 [[package]]
 name = "recursion_framework"
-version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=feab22f629d04ce90418eeacc39a263200768b6b#feab22f629d04ce90418eeacc39a263200768b6b"
+version = "4.0.0"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=699af4646532bc2e8bbc86f5f32f71d022065606#699af4646532bc2e8bbc86f5f32f71d022065606"
 dependencies = [
  "anyhow",
  "log",
@@ -6766,8 +6766,8 @@ dependencies = [
 
 [[package]]
 name = "ryhope"
-version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=feab22f629d04ce90418eeacc39a263200768b6b#feab22f629d04ce90418eeacc39a263200768b6b"
+version = "4.0.0"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=699af4646532bc2e8bbc86f5f32f71d022065606#699af4646532bc2e8bbc86f5f32f71d022065606"
 dependencies = [
  "anyhow",
  "bb8",
@@ -8349,8 +8349,8 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "verifiable-db"
-version = "3.0.0"
-source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=feab22f629d04ce90418eeacc39a263200768b6b#feab22f629d04ce90418eeacc39a263200768b6b"
+version = "4.0.0"
+source = "git+https://github.com/Lagrange-Labs/mapreduce-plonky2.git?rev=699af4646532bc2e8bbc86f5f32f71d022065606#699af4646532bc2e8bbc86f5f32f71d022065606"
 dependencies = [
  "alloy",
  "anyhow",
