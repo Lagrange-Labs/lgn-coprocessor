@@ -9,15 +9,6 @@ on:
         options:
           - hash
           - major
-      curve:
-        description: Curve of the Groth16 assets, uploaded to <version>/<curve>/ (both share the same query parameters)
-        required: true
-        default: bn254
-        type: choice
-        options:
-          - bn254
-          - bls12_381
-          - both
 
 jobs:
   public-params:
@@ -42,13 +33,11 @@ jobs:
         shell: devenv shell bash -- -e {0}
         env:
           MODE: ${{ inputs.mode }}
-          CURVE: ${{ inputs.curve }}
         run: |
           ulimit -s unlimited
-          # Each curve's PPs go to zkmr_params/<version>/<curve>/, the folder its workers
-          # download from; with both, the two folders share the same query parameters.
-          if [ "$CURVE" = both ]; then CURVE=bn254,bls12_381; fi
-          cargo run --release --bin gen-params -- --mode "$MODE" --groth16-curve "$CURVE"
+          # The PPs of both curves, in zkmr_params/<version>/{bn254,bls12_381}/, the folders
+          # their workers download from; both share the same query parameters.
+          cargo run --release --bin gen-params -- --mode "$MODE" --groth16-curve bn254,bls12_381
       - name: Upload PPs to S3
         shell: devenv shell bash -- -e {0}
         run: lgn-worker/bin/upload-s3.pl zkmr_params https://6947101809337eb271c6f69060934681.r2.cloudflarestorage.com
