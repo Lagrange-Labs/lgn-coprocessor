@@ -1,10 +1,5 @@
-use std::io::Write;
-
-use anyhow::Context;
 use lgn_messages::types::MessageEnvelope;
 use lgn_messages::types::MessageReplyEnvelope;
-use serde::Serialize;
-use tracing::warn;
 
 pub mod v1;
 
@@ -21,7 +16,13 @@ pub trait LgnProver {
 
 /// Given a serializable circuit input, write it to a temporary file and log the
 /// file path.
-pub(crate) fn write_to_tmp<S: Serialize>(s: &S) -> anyhow::Result<()> {
+#[cfg(not(feature = "dummy-prover"))]
+pub(crate) fn write_to_tmp<S: serde::Serialize>(s: &S) -> anyhow::Result<()> {
+    use std::io::Write;
+
+    use anyhow::Context;
+    use tracing::warn;
+
     let mut tmp = tempfile::Builder::new()
         .prefix("inputs")
         .suffix(".json")

@@ -40,6 +40,14 @@ pub struct PreprocessingEuclidProver {
 }
 
 impl PreprocessingEuclidProver {
+    /// Replay retained indexing work without contacting a worker or dumping inputs.
+    pub fn for_payment_audit(params: PublicParameters<MAX_NUM_COLUMNS>) -> Self {
+        Self {
+            params,
+            with_tracing: false,
+        }
+    }
+
     pub(crate) async fn init(
         url: &str,
         dir: &str,
@@ -49,6 +57,8 @@ impl PreprocessingEuclidProver {
     ) -> anyhow::Result<Self> {
         let params_path = params::download_and_checksum(url, dir, file, checksums).await?;
         let file = File::open(params_path)?;
+        // SAFETY: The download has finished. Other processes sharing the parameter
+        // directory must not modify or truncate the file while it is mapped.
         let reader = unsafe { memmap2::Mmap::map(&file)? };
         let params = bincode::deserialize(&reader)?;
         Ok(Self {
