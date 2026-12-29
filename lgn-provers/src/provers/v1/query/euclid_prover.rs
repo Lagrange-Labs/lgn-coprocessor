@@ -54,6 +54,8 @@ impl QueryEuclidProver {
     ) -> anyhow::Result<Self> {
         let params_path = params::download_and_checksum(url, dir, file, checksums).await?;
         let file = File::open(params_path)?;
+        // SAFETY: The download has finished. Other processes sharing the parameter
+        // directory must not modify or truncate the file while it is mapped.
         let reader = unsafe { memmap2::Mmap::map(&file)? };
         let params = bincode::deserialize(&reader)?;
         Ok(Self {

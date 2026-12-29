@@ -9,6 +9,7 @@ anyhow = { workspace = true }
 bincode = { workspace = true }
 blake3.workspace = true
 bytes = { workspace = true }
+clap = { workspace = true, features = ["derive", "help", "std", "suggestions", "usage"] }
 futures = { workspace = true }
 groth16_framework = { workspace = true }
 mp2_common = { workspace = true }

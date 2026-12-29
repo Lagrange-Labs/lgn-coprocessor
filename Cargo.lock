@@ -4333,6 +4333,7 @@ dependencies = [
  "bincode",
  "blake3",
  "bytes",
+ "clap",
  "exponential-backoff",
  "futures",
  "groth16_framework",
