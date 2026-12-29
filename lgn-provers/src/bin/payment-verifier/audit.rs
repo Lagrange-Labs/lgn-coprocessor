@@ -42,26 +42,29 @@ type Params = PublicParameters<MAX_NUM_COLUMNS>;
 
 /// Verify retained indexing work offline for prover payments.
 #[derive(Parser, Debug)]
-#[command(name = "payment-verifier")]
 enum Cli {
     /// Export the verifier bundle from reviewed preprocessing parameters.
     Export {
+        /// Path to the release's preprocessing_params.bin.
         params: PathBuf,
-        /// Expected BLAKE3 digest of the preprocessing file.
+        /// BLAKE3 hex digest of preprocessing_params.bin
         expected_blake3: String,
         /// Destination file. Must not already exist.
         new_bundle: PathBuf,
     },
-    /// Read audit requests from stdin and write verdicts to stdout.
+    /// Read length-prefixed audit requests from stdin and write PAYMENT-V1 verdicts to stdout.
     Verify {
+        /// Bundle created by payment-verifier export.
         bundle: PathBuf,
-        /// Expected BLAKE3 digest of the verifier bundle.
+        /// BLAKE3 hex digest printed by the approved payment-verifier export run.
         expected_blake3: String,
         /// Preprocessing parameters used to replay indexing work.
         params: PathBuf,
     },
 }
 
+/// Verification data for one release, keyed by terminal circuit variant.
+/// The digest binds replay to the preprocessing file used during export.
 #[derive(Serialize, Deserialize)]
 struct Bundle {
     version: String,
@@ -69,17 +72,18 @@ struct Bundle {
     verifiers: BTreeMap<String, PaymentVerifier>,
 }
 
-fn branch(children: usize) -> Result<&'static str> {
-    Ok(match children {
-        1..=2 => "values.b2",
-        3..=9 => "values.b9",
-        10..=16 => "values.b16",
-        _ => bail!("unsupported MPT branch"),
-    })
-}
-
 // Select the terminal circuit from the original request, never the worker's key.
+// Unsupported paths are held for payment review even if a worker can prove them.
 fn variant(task: &WorkerTaskType) -> Result<&'static str> {
+    fn branch(children: usize) -> Result<&'static str> {
+        Ok(match children {
+            1..=2 => "values.b2",
+            3..=9 => "values.b9",
+            10..=16 => "values.b16",
+            _ => bail!("unsupported MPT branch"),
+        })
+    }
+
     Ok(match task {
         WorkerTaskType::Extraction(input) => {
             match input {
@@ -166,11 +170,11 @@ fn variant(task: &WorkerTaskType) -> Result<&'static str> {
 
 fn export(
     path: &Path,
-    expected: &str,
+    expected_hash: &str,
     output: &Path,
 ) -> Result<()> {
     // Pin the reviewed artifact before deserializing it, including on first export.
-    let params = load_params(path, expected)?;
+    let params = load_params(path, expected_hash)?;
     let mut verifiers = BTreeMap::new();
     for verifier in params.payment_verifiers() {
         ensure!(
@@ -182,7 +186,7 @@ fn export(
     }
     let bundle = Bundle {
         version: verifiable_db::version().to_owned(),
-        params_hash: expected.to_owned(),
+        params_hash: expected_hash.to_owned(),
         verifiers,
     };
     let bytes = bincode::serialize(&bundle)?;
@@ -196,17 +200,45 @@ fn export(
 
 fn load_params(
     path: &Path,
-    expected: &str,
+    expected_hash: &str,
 ) -> Result<Params> {
     let file = File::open(path)?;
+    // SAFETY: The operator must keep the file immutable while it is mapped.
     let bytes = unsafe { memmap2::Mmap::map(&file)? };
+    let hash = blake3::Hasher::new().update_rayon(&bytes).finalize();
     ensure!(
-        blake3::hash(&bytes).to_hex().as_str() == expected,
+        hash.to_hex().as_str() == expected_hash,
         "wrong preprocessing parameters"
     );
     Ok(bincode::deserialize(&bytes)?)
 }
 
+/// A completed check can identify a bad proof. Only `Passed` qualifies for payment.
+/// Errors that prevent a verdict are reported separately as `hold`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AuditVerdict {
+    /// The proof decoded in check mode without full verification.
+    Checked,
+    Malformed,
+    Invalid,
+    WrongStatement,
+    Passed,
+}
+
+impl AuditVerdict {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Checked => "checked",
+            Self::Malformed => "malformed",
+            Self::Invalid => "invalid",
+            Self::WrongStatement => "wrong-statement",
+            Self::Passed => "passed",
+        }
+    }
+}
+
+/// Checks retained indexing proofs against the tasks originally assigned to workers.
+/// Loads the prover on the first task that needs replay and reuses it for later jobs.
 struct Auditor {
     bundle: Bundle,
     prover: Option<PreprocessingEuclidProver>,
@@ -219,7 +251,7 @@ impl Auditor {
         response: &[u8],
         sample: bool,
         params: &Path,
-    ) -> Result<&'static str> {
+    ) -> Result<AuditVerdict> {
         let message: MessageEnvelope = serde_json::from_slice(request)?;
         let reply: MessageReplyEnvelope = serde_json::from_slice(response)?;
         ensure!(message.version == self.bundle.version, "version mismatch");
@@ -250,14 +282,15 @@ impl Auditor {
             .context("missing verifier")?;
         ensure!(verifier.variant == kind, "inconsistent verifier bundle");
         let Ok(proof) = verifier.decode(bytes) else {
-            return Ok("malformed");
+            return Ok(AuditVerdict::Malformed);
         };
         if !sample {
-            return Ok("checked");
+            return Ok(AuditVerdict::Checked);
         }
+        // Verification consumes the proof. Keep its public inputs for the statement check.
         let inputs = proof.public_inputs.clone();
         if verifier.verify(proof).is_err() {
-            return Ok("invalid");
+            return Ok(AuditVerdict::Invalid);
         }
 
         // Compare statements, since proving the same task can produce different bytes.
@@ -269,9 +302,9 @@ impl Auditor {
                     &inputs,
                     task.block_nr,
                 )? {
-                    "passed"
+                    AuditVerdict::Passed
                 } else {
-                    "wrong-statement"
+                    AuditVerdict::WrongStatement
                 },
             );
         }
@@ -289,24 +322,32 @@ impl Auditor {
         let expected = verifier.decode(&replay)?;
         ensure!(expected.public_inputs == inputs, "replay disagreement");
         verifier.verify(expected)?;
-        Ok("passed")
+        Ok(AuditVerdict::Passed)
     }
 }
 
-const MAX_BYTES: usize = 256 * 1024 * 1024;
+// Bound each allocation for a task or reply on the local verifier pipe.
+const MAX_PAYLOAD_BYTES: usize = 256 * 1024 * 1024;
+
+fn payload_len(len: &str) -> Result<usize> {
+    let len = len.parse::<usize>()?;
+    ensure!((1..=MAX_PAYLOAD_BYTES).contains(&len), "invalid frame size");
+    Ok(len)
+}
 
 fn read_payload(
     input: &mut impl Read,
     len: &str,
 ) -> Result<Vec<u8>> {
-    let len = len.parse::<usize>()?;
-    ensure!((1..=MAX_BYTES).contains(&len), "invalid frame size");
-    let mut bytes = vec![0; len];
+    let mut bytes = vec![0; payload_len(len)?];
     input.read_exact(&mut bytes)?;
     Ok(bytes)
 }
 
-// A length-prefixed local pipe keeps raw task data away from arguments and logs.
+/// The rewards process streams database evidence through one verifier so jobs
+/// share the replay prover without temporary evidence files or database access.
+/// Each line `<id> <check|sample> <task bytes> <reply bytes>` precedes the two
+/// raw payloads. The PAYMENT-V1 response echoes the ID and both payload hashes.
 fn serve(
     mut auditor: Auditor,
     params: &Path,
@@ -327,6 +368,7 @@ fn serve(
         let response = read_payload(&mut input, response)?;
         let verdict = auditor
             .check(&request, &response, *mode == "sample", params)
+            .map(AuditVerdict::as_str)
             .unwrap_or("hold");
         println!(
             "PAYMENT-V1 {id} {} {} {verdict}",
@@ -373,6 +415,29 @@ pub fn run() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn payload_lengths_are_bounded_before_allocation() -> Result<()> {
+        assert_eq!(payload_len("1")?, 1);
+        assert_eq!(
+            payload_len(&MAX_PAYLOAD_BYTES.to_string())?,
+            MAX_PAYLOAD_BYTES
+        );
+        assert!(payload_len("0").is_err());
+        assert!(payload_len(&(MAX_PAYLOAD_BYTES + 1).to_string()).is_err());
+        assert!(payload_len("invalid").is_err());
+        assert!(read_payload(&mut &b"x"[..], "2").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn payment_v1_verdicts() {
+        assert_eq!(AuditVerdict::Checked.as_str(), "checked");
+        assert_eq!(AuditVerdict::Malformed.as_str(), "malformed");
+        assert_eq!(AuditVerdict::Invalid.as_str(), "invalid");
+        assert_eq!(AuditVerdict::WrongStatement.as_str(), "wrong-statement");
+        assert_eq!(AuditVerdict::Passed.as_str(), "passed");
+    }
 
     #[test]
     fn index_membership_requires_a_preceding_proof() -> Result<()> {
@@ -471,17 +536,20 @@ mod tests {
         let dummy = bincode::serialize(&vec![0x55u8; 120])?;
         assert_eq!(
             auditor.check(&request, &response(dummy)?, true, no_params)?,
-            "malformed"
+            AuditVerdict::Malformed
         );
         assert_eq!(
             auditor.check(&request, &response(corrupted)?, true, no_params)?,
-            "invalid"
+            AuditVerdict::Invalid
         );
         assert_eq!(
             auditor.check(&request, &reply, false, no_params)?,
-            "checked"
+            AuditVerdict::Checked
         );
-        assert_eq!(auditor.check(&request, &reply, true, no_params)?, "passed");
+        assert_eq!(
+            auditor.check(&request, &reply, true, no_params)?,
+            AuditVerdict::Passed
+        );
         header.timestamp += 1;
         let mut other = Vec::new();
         header.encode(&mut other);
@@ -492,7 +560,7 @@ mod tests {
         ));
         assert_eq!(
             auditor.check(&serde_json::to_vec(&input)?, &reply, true, no_params)?,
-            "wrong-statement"
+            AuditVerdict::WrongStatement
         );
         Ok(())
     }
@@ -536,6 +604,22 @@ mod tests {
 
     #[test]
     fn terminal_variant_and_padding() -> Result<()> {
+        use lgn_messages::types::v1::preprocessing::ext_tasks::Mpt;
+        use lgn_messages::types::v1::preprocessing::ext_tasks::VariableBranchInput;
+
+        let branch = |n| {
+            // An RLP branch has 16 child slots and one value slot.
+            let mut node = Vec::new();
+            alloy::rlp::encode_list::<u8, u8>(&[0; 17], &mut node);
+            let mut input = VariableBranchInput::new(1, node, vec![]);
+            input.children_proofs = vec![vec![]; n];
+            WorkerTaskType::Extraction(ExtractionType::MptExtraction(Mpt::new(
+                1,
+                2,
+                Default::default(),
+                MptType::VariableBranch(input),
+            )))
+        };
         for (n, expected) in [
             (1, "values.b2"),
             (2, "values.b2"),
@@ -544,9 +628,9 @@ mod tests {
             (10, "values.b16"),
             (16, "values.b16"),
         ] {
-            assert_eq!(branch(n)?, expected);
+            assert_eq!(variant(&branch(n))?, expected);
         }
-        assert!(branch(0).is_err() && branch(17).is_err());
+        assert!(variant(&branch(0)).is_err() && variant(&branch(17)).is_err());
         assert_eq!(variant(&WorkerTaskType::ext_block(vec![]))?, "block");
         let length = |n| WorkerTaskType::ext_length(1, 2, vec![vec![0]; n], 3, 4);
         assert_eq!(variant(&length(1))?, "length.leaf");

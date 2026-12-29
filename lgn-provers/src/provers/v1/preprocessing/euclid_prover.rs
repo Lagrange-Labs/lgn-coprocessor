@@ -36,7 +36,7 @@ use crate::provers::write_to_tmp;
 pub struct PreprocessingEuclidProver {
     params: PublicParameters<MAX_NUM_COLUMNS>,
     /// If set, dump the encountered circuit inputs in temporary files.
-    with_tracing: bool,
+    dump_circuit_inputs: bool,
 }
 
 impl PreprocessingEuclidProver {
@@ -44,7 +44,7 @@ impl PreprocessingEuclidProver {
     pub fn for_payment_audit(params: PublicParameters<MAX_NUM_COLUMNS>) -> Self {
         Self {
             params,
-            with_tracing: false,
+            dump_circuit_inputs: false,
         }
     }
 
@@ -53,7 +53,7 @@ impl PreprocessingEuclidProver {
         dir: &str,
         file: &str,
         checksums: &HashMap<String, blake3::Hash>,
-        with_tracing: bool,
+        dump_circuit_inputs: bool,
     ) -> anyhow::Result<Self> {
         let params_path = params::download_and_checksum(url, dir, file, checksums).await?;
         let file = File::open(params_path)?;
@@ -63,7 +63,7 @@ impl PreprocessingEuclidProver {
         let params = bincode::deserialize(&reader)?;
         Ok(Self {
             params,
-            with_tracing,
+            dump_circuit_inputs,
         })
     }
 
@@ -77,7 +77,7 @@ impl PreprocessingEuclidProver {
         let input = ValuesExtraction(values_extraction::CircuitInput::new_single_variable_leaf(
             node, slot, evm_word, table_info,
         ));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -93,7 +93,7 @@ impl PreprocessingEuclidProver {
             child_proofs,
         ));
 
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -111,7 +111,7 @@ impl PreprocessingEuclidProver {
         let input = ValuesExtraction(values_extraction::CircuitInput::new_mapping_variable_leaf(
             node, slot, key, key_id, evm_word, table_info,
         ));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -139,7 +139,7 @@ impl PreprocessingEuclidProver {
             },
             NodeType::Leaf => bail!("unexpected NodeType::Leaf"),
         };
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -156,7 +156,7 @@ impl PreprocessingEuclidProver {
             node,
             variable_slot as u8,
         ));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -168,7 +168,7 @@ impl PreprocessingEuclidProver {
         child_proof: Vec<u8>,
     ) -> anyhow::Result<Vec<u8>> {
         let input = LengthExtraction(LengthCircuitInput::new_branch(node, child_proof));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -185,7 +185,7 @@ impl PreprocessingEuclidProver {
             &storage_root,
             contract_address,
         ));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -200,7 +200,7 @@ impl PreprocessingEuclidProver {
             node,
             child_proof,
         ));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -213,7 +213,7 @@ impl PreprocessingEuclidProver {
         let input = BlockExtraction(block_extraction::CircuitInput::from_block_header(
             rlp_header,
         ));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -230,7 +230,7 @@ impl PreprocessingEuclidProver {
             contract_proof,
             value_proof,
         )?);
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -249,7 +249,7 @@ impl PreprocessingEuclidProver {
             value_proof,
             length_proof,
         )?);
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -270,7 +270,7 @@ impl PreprocessingEuclidProver {
                 mapping_table_proof,
             )?,
         );
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -291,7 +291,7 @@ impl PreprocessingEuclidProver {
             table_rows,
             row_unique_columns,
         )?);
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -308,7 +308,7 @@ impl PreprocessingEuclidProver {
             value,
             is_multiplier,
         ));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -327,7 +327,7 @@ impl PreprocessingEuclidProver {
             is_multiplier,
             child_proof,
         ));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -347,7 +347,7 @@ impl PreprocessingEuclidProver {
             is_multiplier,
             child_proofs,
         ));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -374,7 +374,7 @@ impl PreprocessingEuclidProver {
             row_unique_data,
             cells_proof,
         )?);
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -405,7 +405,7 @@ impl PreprocessingEuclidProver {
             child_proof,
             cells_proof,
         )?);
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -434,7 +434,7 @@ impl PreprocessingEuclidProver {
             child_proofs[1].to_owned(),
             cells_proof,
         )?);
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -452,7 +452,7 @@ impl PreprocessingEuclidProver {
             extraction_proof,
             rows_tree_proof,
         ));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -486,7 +486,7 @@ impl PreprocessingEuclidProver {
             extraction_proof,
             rows_tree_proof,
         ));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -512,7 +512,7 @@ impl PreprocessingEuclidProver {
             &(rows_tree_hash),
             right_child_proof,
         ));
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
@@ -540,7 +540,7 @@ impl PreprocessingEuclidProver {
             },
         };
 
-        if self.with_tracing {
+        if self.dump_circuit_inputs {
             write_to_tmp(&input)?;
         }
         generate_proof(&self.params, input)
